@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Synaptryx — Exploring an Embedded Intelligence Layer for Hardware Engineering</title>
+  <meta name="description" content="Early exploration and proof-of-concept vision for turning legacy schematics, BOMs, Gerbers, and datasheets into reusable, engineer-in-the-loop hardware design intelligence.">
+  <meta property="og:title" content="Synaptryx — Embedded Intelligence Layer for Hardware Engineering">
+  <meta property="og:description" content="Early Exploration · Proof of Concept. Exploring graph- and constraint-aware ML to help turn dormant design archives into reusable engineering intent.">
+  <meta property="og:url" content="https://synaptryxtech.com/">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#0B1120">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B1120'/%3E%3Cpath d='M8 22L16 8l8 14' fill='none' stroke='%2322D3EE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='8' r='2.5' fill='%2334D399'/%3E%3Ccircle cx='8' cy='22' r='2.5' fill='%2322D3EE'/%3E%3Ccircle cx='24' cy='22' r='2.5' fill='%2322D3EE'/%3E%3Cline x1='11' y1='19' x2='21' y2='19' stroke='%2334D399' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #0B1120;
+      --bg-elevated: #0F172A;
+      --surface: #111827;
+      --surface-hover: #162033;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(34, 211, 238, 0.28);
+      --text: #F1F5F9;
+      --text-muted: #94A3B8;
+      --text-subtle: #64748B;
+      --cyan: #22D3EE;
+      --cyan-soft: rgba(34, 211, 238, 0.12);
+      --emerald: #34D399;
+      --emerald-soft: rgba(52, 211, 153, 0.12);
+      --max-w: 1120px;
+      --radius: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(34, 211, 238, 0.09), transparent 60%),
+        radial-gradient(700px 420px at 88% 8%, rgba(52, 211, 153, 0.07), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    .grid-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 70%);
+      z-index: 0;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      background: rgba(11, 17, 32, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand svg {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .nav-cta {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      color: var(--cyan) !important;
+      background: rgba(34, 211, 238, 0.06);
+      font-size: 0.85rem !important;
+    }
+
+    .nav-cta:hover {
+      background: rgba(34, 211, 238, 0.14);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), #0EA5E9);
+      color: #06101F;
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.22);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 10px 28px rgba(34, 211, 238, 0.34);
+    }
+
+    .btn-secondary {
+      background: rgba(15, 23, 42, 0.8);
+      color: var(--text);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(52, 211, 153, 0.1);
+      border-color: var(--emerald);
+    }
+
+    /* Badge */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 76px 0 64px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    h1 {
+      margin: 20px 0 18px;
+      font-size: clamp(2.2rem, 4.2vw, 3.25rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, var(--cyan) 10%, var(--emerald) 90%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-copy p {
+      margin: 0;
+      font-size: 1.08rem;
+      color: var(--text-muted);
+      max-width: 560px;
+    }
+
+    .hero-note {
+      margin-top: 16px !important;
+      font-size: 0.85rem !important;
+      color: var(--text-subtle) !important;
+    }
+
+    .diagram-card {
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.9), rgba(11, 17, 32, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+    }
+
+    .diagram-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .diagram-tag {
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(34, 211, 238, 0.25);
+    }
+
+    /* Sections */
+    section {
+      padding: 68px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: clamp(1.65rem, 2.8vw, 2.2rem);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .section-lead {
+      margin: 0 0 36px;
+      color: var(--text-muted);
+      font-size: 1.03rem;
+      max-width: 680px;
+    }
+
+    /* Grids */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(34, 211, 238, 0.28);
+      background: var(--surface-hover);
+    }
+
+    .card-label {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--emerald);
+      margin-bottom: 10px;
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 1.12rem;
+      letter-spacing: -0.015em;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+    }
+
+    .bullet-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .bullet-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.62em;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--cyan);
+    }
+
+    .emerald-dots li::before {
+      background: var(--emerald);
+    }
+
+    /* Pipeline SVG box */
+    .wide-diagram {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 28px;
+      overflow-x: auto;
+    }
+
+    /* Steps */
+    .step-list {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-top: 24px;
+    }
+
+    .step-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    .step-card h4 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    /* CTA Banner */
+    .cta-box {
+      background:
+        radial-gradient(600px 260px at 85% 20%, rgba(52, 211, 153, 0.12), transparent 65%),
+        radial-gradient(500px 240px at 15% 80%, rgba(34, 211, 238, 0.12), transparent 65%),
+        var(--bg-elevated);
+      border: 1px solid rgba(34, 211, 238, 0.24);
+      border-radius: 20px;
+      padding: 44px 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .cta-box h2 {
+      margin-bottom: 10px;
+    }
+
+    .cta-box p {
+      margin: 0;
+      color: var(--text-muted);
+      max-width: 540px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      color: var(--text-subtle);
+      font-size: 0.86rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-inner a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .footer-inner a:hover {
+      color: var(--cyan);
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 52px 0 48px;
+      }
+      .grid-3, .step-list {
+        grid-template-columns: 1fr;
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links a:not(.nav-cta) {
+        display: none;
+      }
+      .cta-box {
+        padding: 32px 24px;
+      }
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#top" aria-label="Synaptryx home">
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#0F172A" stroke="rgba(34,211,238,0.35)"/>
+          <path d="M8 22L16 8l8 14" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="11" y1="19" x2="21" y2="19" stroke="#34D399" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="16" cy="8" r="2.5" fill="#34D399"/>
+          <circle cx="8" cy="22" r="2.5" fill="#22D3EE"/>
+          <circle cx="24" cy="22" r="2.5" fill="#22D3EE"/>
+        </svg>
+        <span>Synaptryx</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#problem">Legacy Data</a>
+        <a href="#approach">Approach</a>
+        <a href="#selector">Trained Selector</a>
+        <a href="#layer">EDA Layer</a>
+        <a class="nav-cta" href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">Follow on LinkedIn</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="container">
+      <!-- HERO -->
+      <section class="hero" style="border-top: none;">
+        <div class="hero-copy">
+          <span class="badge"><span class="badge-dot" aria-hidden="true"></span>Early Exploration · Proof of Concept</span>
+          <h1>Turning dormant hardware archives into <span class="gradient-text">reusable engineering intent</span></h1>
+          <p>
+            Our long-term goal with Synaptryx is to explore an embedded, engineer-in-the-loop intelligence layer for EDA — aiming to parse topological patterns from schematics, spatial relationships from layouts, and context from historical BOMs alongside the tools engineers already trust.
+          </p>
+          <div class="btn-row">
+            <a class="btn btn-primary" href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+              </svg>
+              Follow for Progress
+            </a>
+            <a class="btn btn-secondary" href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">
+              Reach Out to Learn More
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17L17 7"/><path d="M7 7h10v10"/>
+              </svg>
+            </a>
+          </div>
+          <p class="hero-note">
+            All concepts shown here represent early proof-of-concept research and long-term goals — not a finished or shipped product.
+          </p>
+        </div>
+
+        <div class="diagram-card" aria-label="Conceptual architecture diagram">
+          <div class="diagram-header">
+            <span>Concept Architecture</span>
+            <span class="diagram-tag">Goal-Oriented Model</span>
+          </div>
+          <svg viewBox="0 0 460 320" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram showing legacy hardware files flowing into a graph and constraint-aware exploration layer and engineer-in-the-loop workflows">
+            <defs>
+              <linearGradient id="synGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#34D399" stop-opacity="0.16"/>
+              </linearGradient>
+              <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0 1L10 5L0 9z" fill="#22D3EE"/>
+              </marker>
+              <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0 1L10 5L0 9z" fill="#34D399"/>
+              </marker>
+            </defs>
+
+            <!-- Left Column: Siloed Archives -->
+            <text x="20" y="24" fill="#64748B" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SILOED DESIGN ARCHIVES</text>
+
+            <rect x="20" y="40" width="126" height="48" rx="8" fill="#0F172A" stroke="rgba(148,163,184,0.28)"/>
+            <text x="34" y="61" fill="#F1F5F9" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">Schematics</text>
+            <text x="34" y="77" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9.5">.sch · netlists</text>
+
+            <rect x="20" y="102" width="126" height="48" rx="8" fill="#0F172A" stroke="rgba(148,163,184,0.28)"/>
+            <text x="34" y="123" fill="#F1F5F9" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">Historical BOMs</text>
+            <text x="34" y="139" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9.5">parts · pairings</text>
+
+            <rect x="20" y="164" width="126" height="48" rx="8" fill="#0F172A" stroke="rgba(148,163,184,0.28)"/>
+            <text x="34" y="185" fill="#F1F5F9" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">Gerber &amp; Layout</text>
+            <text x="34" y="201" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9.5">spatial geometry</text>
+
+            <rect x="20" y="226" width="126" height="48" rx="8" fill="#0F172A" stroke="rgba(148,163,184,0.28)"/>
+            <text x="34" y="247" fill="#F1F5F9" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">Datasheets</text>
+            <text x="34" y="263" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9.5">PDF · app notes</text>
+
+            <!-- Connectors Left -> Center -->
+            <path d="M146 64 C172 64, 172 135, 192 135" stroke="#22D3EE" stroke-width="1.5" stroke-opacity="0.7" fill="none" marker-end="url(#arrowCyan)"/>
+            <path d="M146 126 C172 126, 172 148, 192 148" stroke="#22D3EE" stroke-width="1.5" stroke-opacity="0.7" fill="none" marker-end="url(#arrowCyan)"/>
+            <path d="M146 188 C172 188, 172 164, 192 164" stroke="#22D3EE" stroke-width="1.5" stroke-opacity="0.7" fill="none" marker-end="url(#arrowCyan)"/>
+            <path d="M146 250 C172 250, 172 178, 192 178" stroke="#22D3EE" stroke-width="1.5" stroke-opacity="0.7" fill="none" marker-end="url(#arrowCyan)"/>
+
+            <!-- Center Node: Synaptryx Exploration Layer -->
+            <rect x="196" y="76" width="120" height="162" rx="14" fill="url(#synGrad)" stroke="#22D3EE" stroke-width="1.6"/>
+            <text x="256" y="102" text-anchor="middle" fill="#22D3EE" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="0.8">SYNAPTRYX</text>
+            <text x="256" y="118" text-anchor="middle" fill="#F1F5F9" font-family="system-ui, sans-serif" font-size="10.5" font-weight="600">Activation Layer</text>
+
+            <!-- Mini graph inside center node -->
+            <line x1="226" y1="150" x2="256" y2="138" stroke="#22D3EE" stroke-width="1.3"/>
+            <line x1="256" y1="138" x2="286" y2="154" stroke="#34D399" stroke-width="1.3"/>
+            <line x1="226" y1="150" x2="254" y2="176" stroke="#34D399" stroke-width="1.3"/>
+            <line x1="286" y1="154" x2="254" y2="176" stroke="#22D3EE" stroke-width="1.3"/>
+            <circle cx="226" cy="150" r="5" fill="#0B1120" stroke="#22D3EE" stroke-width="1.8"/>
+            <circle cx="256" cy="138" r="5" fill="#0B1120" stroke="#34D399" stroke-width="1.8"/>
+            <circle cx="286" cy="154" r="5" fill="#0B1120" stroke="#22D3EE" stroke-width="1.8"/>
+            <circle cx="254" cy="176" r="5" fill="#0B1120" stroke="#34D399" stroke-width="1.8"/>
+
+            <text x="256" y="204" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="8.5">graph + physical</text>
+            <text x="256" y="217" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="8.5">constraint rules</text>
+
+            <!-- Connectors Center -> Right -->
+            <path d="M316 132 C336 132, 336 92, 352 92" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.8" fill="none" marker-end="url(#arrowEmerald)"/>
+            <path d="M316 157 L352 157" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.8" fill="none" marker-end="url(#arrowEmerald)"/>
+            <path d="M316 182 C336 182, 336 222, 352 222" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.8" fill="none" marker-end="url(#arrowEmerald)"/>
+
+            <!-- Right Column: Target Outcomes -->
+            <text x="356" y="54" fill="#64748B" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">TARGET GOALS</text>
+
+            <rect x="356" y="68" width="90" height="48" rx="8" fill="#0F172A" stroke="rgba(52,211,153,0.35)"/>
+            <text x="366" y="89" fill="#34D399" font-family="system-ui, sans-serif" font-size="10.5" font-weight="600">Sub-Circuit</text>
+            <text x="366" y="104" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9">Reuse</text>
+
+            <rect x="356" y="133" width="90" height="48" rx="8" fill="#0F172A" stroke="rgba(52,211,153,0.35)"/>
+            <text x="366" y="154" fill="#34D399" font-family="system-ui, sans-serif" font-size="10.5" font-weight="600">Context</text>
+            <text x="366" y="169" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9">Selection</text>
+
+            <rect x="356" y="198" width="90" height="48" rx="8" fill="#0F172A" stroke="rgba(52,211,153,0.35)"/>
+            <text x="366" y="219" fill="#34D399" font-family="system-ui, sans-serif" font-size="10.5" font-weight="600">Workflow</text>
+            <text x="366" y="234" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9">Continuity</text>
+
+            <!-- Bottom caption -->
+            <text x="230" y="302" text-anchor="middle" fill="#64748B" font-family="ui-monospace, monospace" font-size="9.5">Engineer-in-the-loop architecture · Early proof-of-concept exploration</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- SECTION 1: LEGACY DESIGN ASSETS -->
+      <section id="problem">
+        <div class="section-eyebrow">01 · Legacy Design Assets</div>
+        <h2>Hardware design is fundamentally an unstructured data problem</h2>
+        <p class="section-lead">
+          Software intelligence compounds because codebases are machine-readable, structured, and indexed. Hardware teams sit on comparable engineering history — it is just trapped in formats that tools cannot easily reason over.
+        </p>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-label">Dormant Precedent</div>
+            <h3>Trapped across siloed drives</h3>
+            <p>Valuable engineering history stays fragmented across folders and disconnected file formats:</p>
+            <ul class="bullet-list">
+              <li>Legacy schematic captures (.sch)</li>
+              <li>Historical Bill of Materials (BOM) spreadsheets</li>
+              <li>Gerber and layout archives</li>
+              <li>Multi-page PDF datasheets &amp; app notes</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <div class="card-label">Human-in-the-Loop</div>
+            <h3>Reclaiming ingenuity from CAD overhead</h3>
+            <p>Physical system design still depends on experienced engineering judgment — not blind automation.</p>
+            <ul class="bullet-list emerald-dots">
+              <li>Keep humans leading thermal, signal integrity, safety, and lifecycle calls</li>
+              <li>Aim to cut repetitive drafting, pinout checks, and passive entry</li>
+              <li>Focus more effort on architecture, reliability, and performance</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <div class="card-label">Research Question</div>
+            <h3>What we're testing early</h3>
+            <p>We are at an early proof-of-concept stage, testing whether ML can parse topological patterns from schematics, spatial relationships from layouts, and context from historical BOMs to surface reusable engineering intent.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 2: GRAPH & CONSTRAINT-AWARE APPROACH -->
+      <section id="approach">
+        <div class="section-eyebrow">02 · Beyond Generative Text</div>
+        <h2>Circuits are deterministic graphs — not natural language prose</h2>
+        <p class="section-lead">
+          A hallucinated token in software throws a runtime exception. A hallucinated pin connection on a power rail fries a board on the bench. Useful hardware ML has to respect electrical, physical, and geometric constraints.
+        </p>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-label">Where Text-Only Models Fall Short</div>
+            <h3>Probabilistic text misses physical fundamentals</h3>
+            <p>Standard LLMs predict plausible prose without verifying deterministic circuit rules, often overlooking:</p>
+            <ul class="bullet-list">
+              <li>Pin compatibility under actual operating loads</li>
+              <li>Thermal dissipation and package limits</li>
+              <li>Accurate, real, active component part numbers</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <div class="card-label">Goal Direction</div>
+            <h3>Graph- and constraint-aware precedent</h3>
+            <p>With Synaptryx, our goal is to explore approaches aligned with actual engineering data structures:</p>
+            <ul class="bullet-list emerald-dots">
+              <li>Treat schematics and netlists as structured graphs</li>
+              <li>Preserve multi-layer spatial geometry from layout files</li>
+              <li>Ground future suggestions in historical BOMs and verified design artifacts</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 3: TRAINED SELECTOR -->
+      <section id="selector">
+        <div class="section-eyebrow">03 · The "Trained Selector" Concept</div>
+        <h2>Moving past isolated parametric drop-downs</h2>
+        <p class="section-lead">
+          Relational filters match columns in a spreadsheet without evaluating the broader circuit context around the part. Our goal is to explore combining datasheet specs and historical BOM context so discovery starts from system intent.
+        </p>
+
+        <div class="step-list">
+          <div class="step-card">
+            <div class="step-num">GOAL 01</div>
+            <h4>Evaluate constraints together</h4>
+            <p>Consider system operating constraints — voltage bounds, switching behavior, thermal resistance, package limits, and temperature grade — as a coupled problem.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">GOAL 02</div>
+            <h4>Pair ICs as functional stages</h4>
+            <p>Pair the primary IC with supporting passives as a coherent sub-circuit rather than surfacing isolated part numbers disconnected from the board around them.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">GOAL 03</div>
+            <h4>Surface lifecycle context earlier</h4>
+            <p>Bring availability and lifecycle context forward in the selection process before teams invest hours building symbols and footprints around at-risk parts.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: EMBEDDED EDA LAYER -->
+      <section id="layer">
+        <div class="section-eyebrow">04 · Ecosystem Vision</div>
+        <h2>An embedded intelligence layer for the tools teams already trust</h2>
+        <p class="section-lead">
+          Replacing mature EDA platforms misses the point. Engineering teams have deep institutional knowledge and custom rules built into existing workflows. Our long-term vision is an API-first companion layer — complementing schematic capture, simulation, supply API, and PLM workflows rather than forcing a rip-and-replace.
+        </p>
+
+        <div class="wide-diagram" aria-label="EDA workflow handoff diagram">
+          <svg viewBox="0 0 980 180" width="100%" style="min-width: 680px;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram showing an API-first companion layer spanning Component Discovery, Schematic Capture, Simulation, Layout and Gerbers, and BOM and Sourcing">
+            <defs>
+              <linearGradient id="layerBar" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.18"/>
+                <stop offset="50%" stop-color="#34D399" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.18"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Top workflow nodes -->
+            <g font-family="system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+              <rect x="20" y="24" width="164" height="58" rx="10" fill="#111827" stroke="rgba(148,163,184,0.28)"/>
+              <text x="102" y="50" fill="#F1F5F9">Component</text>
+              <text x="102" y="67" fill="#94A3B8" font-size="11" font-weight="500">Discovery</text>
+
+              <rect x="214" y="24" width="164" height="58" rx="10" fill="#111827" stroke="rgba(148,163,184,0.28)"/>
+              <text x="296" y="50" fill="#F1F5F9">Schematic</text>
+              <text x="296" y="67" fill="#94A3B8" font-size="11" font-weight="500">Capture</text>
+
+              <rect x="408" y="24" width="164" height="58" rx="10" fill="#111827" stroke="rgba(148,163,184,0.28)"/>
+              <text x="490" y="50" fill="#F1F5F9">Simulation</text>
+              <text x="490" y="67" fill="#94A3B8" font-size="11" font-weight="500">&amp; Verification</text>
+
+              <rect x="602" y="24" width="164" height="58" rx="10" fill="#111827" stroke="rgba(148,163,184,0.28)"/>
+              <text x="684" y="50" fill="#F1F5F9">Layout</text>
+              <text x="684" y="67" fill="#94A3B8" font-size="11" font-weight="500">&amp; Gerbers</text>
+
+              <rect x="796" y="24" width="164" height="58" rx="10" fill="#111827" stroke="rgba(148,163,184,0.28)"/>
+              <text x="878" y="50" fill="#F1F5F9">BOM</text>
+              <text x="878" y="67" fill="#94A3B8" font-size="11" font-weight="500">&amp; Sourcing</text>
+            </g>
+
+            <!-- Arrows between stages -->
+            <g stroke="#64748B" stroke-width="1.6">
+              <line x1="186" y1="53" x2="210" y2="53"/>
+              <line x1="380" y1="53" x2="404" y2="53"/>
+              <line x1="574" y1="53" x2="598" y2="53"/>
+              <line x1="768" y1="53" x2="792" y2="53"/>
+            </g>
+
+            <!-- Vertical dotted links to companion layer -->
+            <g stroke="#22D3EE" stroke-width="1.3" stroke-dasharray="4 4" stroke-opacity="0.7">
+              <line x1="102" y1="82" x2="102" y2="114"/>
+              <line x1="296" y1="82" x2="296" y2="114"/>
+              <line x1="490" y1="82" x2="490" y2="114"/>
+              <line x1="684" y1="82" x2="684" y2="114"/>
+              <line x1="878" y1="82" x2="878" y2="114"/>
+            </g>
+
+            <!-- Bottom Companion Layer -->
+            <rect x="20" y="116" width="940" height="44" rx="10" fill="url(#layerBar)" stroke="#22D3EE" stroke-opacity="0.65"/>
+            <text x="490" y="143" text-anchor="middle" fill="#F1F5F9" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600" letter-spacing="0.6">
+              VISION: API-FIRST COMPANION INTELLIGENCE LAYER · DESIGN PRECEDENT &amp; CONTEXT CONTINUITY
+            </text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- CTA SECTION -->
+      <section style="border-top: 1px solid var(--border); padding-bottom: 84px;">
+        <div class="cta-box">
+          <div>
+            <div class="section-eyebrow" style="color: var(--emerald);">Follow Our Progress</div>
+            <h2>Track what works — and what breaks</h2>
+            <p>
+              Follow the Synaptryx company page on LinkedIn for updates as we explore proof-of-concept hardware ML directions, or reach out directly to learn more and share where your team hits the biggest handoff friction today.
+            </p>
+          </div>
+          <div class="btn-row" style="margin-top: 0;">
+            <a class="btn btn-primary" href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">Follow on LinkedIn</a>
+            <a class="btn btn-secondary" href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">Reach Out to Learn More</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>Synaptryx · Early Exploration · Proof of Concept</div>
+      <div>
+        <a href="https://www.linkedin.com/company/110095300/" target="_blank" rel="noopener noreferrer">LinkedIn Company Page</a>
+        <span style="margin: 0 10px; color: rgba(148,163,184,0.3);">·</span>
+        <span>synaptryxtech.com</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
